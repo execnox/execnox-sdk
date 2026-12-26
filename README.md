@@ -1,13 +1,46 @@
-# Execnox SDK (Go & Python)
+# Execnox CLI & SDK (Go & Python)
 
-Official retry-safe client libraries for the **Execnox Compute** Firecracker microVM REST API.
+Official CLI and retry-safe client libraries for the **Execnox Compute** Firecracker microVM REST API (`https://api.execnox.ai`).
 
+- **Hardware-isolated Firecracker microVMs** (`pilot`: 2 vCPU, 4 GiB RAM, 16 GiB workspace, sub-2s cold boot)
+- **Full dev toolchain + native Docker Engine & Compose** inside every disposable microVM: Python 3.12 (`pip`, `venv`, `pytest`, `uv`), Node.js 22 (`npm`, `pnpm`), Go 1.24, `gcc`/`g++`/`make`, `git`, `ripgrep`, `jq`, `opencode`, `docker`, and `docker compose`
 - **Zero external dependencies** in both Go (`go/client`) and Python 3.9+ (`python/execnox`)
-- Automatic `Idempotency-Key` generation and safe retries on transient errors (`502`/`503`/`504`)
-- Cursor-resumable command output streaming across disconnects and node restarts
-- Bounded workspace file upload/download, reconciled usage inspection, and per-tenant API key management
+- Automatic `Idempotency-Key` generation, safe retries on transient errors (`502`/`503`/`504`), cursor-resumable command output streaming, bounded file upload/download, and reconciled usage tracking
 
 [Website](https://execnox.ai) · [Live Benchmarks](https://execnox.ai/benchmarks) · [Request Closed Beta Access](https://execnox.ai/#waitlist)
+
+---
+
+## CLI Quickstart (Closed Beta)
+
+1. Download the prebuilt static binary for your platform from [GitHub Releases](https://github.com/execnox/execnox-sdk/releases/latest):
+
+```sh
+# macOS (Apple Silicon)
+curl -fsSL https://github.com/execnox/execnox-sdk/releases/download/v0.10.0/execnox-v0.10.0-darwin-arm64 -o /usr/local/bin/execnox
+chmod +x /usr/local/bin/execnox
+
+# Linux (x86_64)
+curl -fsSL https://github.com/execnox/execnox-sdk/releases/download/v0.10.0/execnox-v0.10.0-linux-amd64 -o /usr/local/bin/execnox
+chmod +x /usr/local/bin/execnox
+```
+
+2. Point the CLI at `https://api.execnox.ai` with your closed-beta `exk_*` API key:
+
+```sh
+export EXECNOX_API="https://api.execnox.ai"
+export EXECNOX_TOKEN="exk_your_beta_key"
+```
+
+3. Boot an isolated Firecracker microVM, run commands (including native `docker build` / `docker run`), inspect usage, and tear it down:
+
+```sh
+SB=$(execnox sandbox create --profile pilot --wait)
+execnox exec "$SB" -- python3 --version
+execnox exec "$SB" -- docker run --rm alpine:3.20 echo "hello from Docker inside Firecracker"
+execnox usage "$SB"
+execnox sandbox rm "$SB" --sync
+```
 
 ---
 
