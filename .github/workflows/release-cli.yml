@@ -1,0 +1,70 @@
+name: Release Execnox CLI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.12.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+
+      - name: Run Go & Python SDK checks
+        run: |
+          cd go
+          go test -race -count=1 ./...
+          cd ../python
+          python3 -m unittest discover -s tests -v
+
+      - name: Cross-compile static CLI binaries
+        run: |
+          mkdir -p dist
+          cd go
+          for target in "linux amd64" "linux arm64" "darwin amd64" "darwin arm64"; do
+            set -- $target
+            GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "../dist/execnox-$1-$2" ./cmd/execnox
+          done
+          cd ../dist
+          sha256sum execnox-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          cat > dist/NOTES.md <<'NOTES_EOF'
+          ## Highlights
+          - **Custom Docker/OCI Images in Firecracker microVMs:** pass `--image <oci-ref>` (e.g. `python:3.12-slim`, `alpine:3.20`) to `execnox sandbox create`.
+          - **Full Dev Toolchain + Native Docker-in-Firecracker** in the default `pilot` rootfs (Python 3.12, Node 22, Go 1.24, Docker + Compose, OpenCode, Codex CLI, Claude Code CLI).
+          - **Zero-dependency Go & Python SDKs** with per-key quota/TTL support and automatic `Idempotency-Key` retries.
+
+          ## Quickstart
+          ```sh
+          export EXECNOX_API=https://api.execnox.ai
+          export EXECNOX_TOKEN=exk_your_beta_key
+          SB=$(execnox sandbox create --profile pilot --image python:3.12-slim --wait)
+          execnox exec "$SB" -- python3 --version
+          execnox sandbox rm "$SB" --sync
+          ```
+          NOTES_EOF
+          sed -i 's/^          //' dist/NOTES.md
+          gh release create "$TAG" dist/execnox-* dist/SHA256SUMS \
+            --title "Execnox CLI ${TAG} — Custom Docker/OCI Images & Multi-Stack SDK" \
+            --notes-file dist/NOTES.md
